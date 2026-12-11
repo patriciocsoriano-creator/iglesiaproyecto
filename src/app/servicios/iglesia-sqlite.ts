@@ -1,4 +1,3 @@
-
 import { Injectable } from '@angular/core';
 import { Capacitor } from '@capacitor/core';
 import {
@@ -335,6 +334,9 @@ export class IglesiaSqliteService {
         parroco_firma_tipo
       ) VALUES (1, '', 'Párroco', '', '');`
     );
+
+    // Actualizar contraseña inicial del administrador si corresponde.
+await this.actualizarContrasenaInicialAdministrador();
 
     console.log('Tablas móviles creadas correctamente.');
   }
@@ -737,6 +739,118 @@ async importarRespaldo(contenido: string): Promise<any> {
 
    
 }
+
+
+  // =====================================================
+  // GENERAR HASH DE CONTRASEÑA PARA IOS
+  // COMPATIBLE CON WINDOWS
+  // =====================================================
+
+  private async generarHashMovil(
+    contrasena: string,
+    salt: string
+  ): Promise<string> {
+
+    const passwordBytes = new TextEncoder().encode(contrasena);
+    const saltBytes = new TextEncoder().encode(salt);
+
+    const hash = await scrypt(
+      passwordBytes,
+      saltBytes,
+      16384,
+      8,
+      1,
+      64
+    );
+
+    return this.bytesAHex(hash);
+  }
+
+
+  // =====================================================
+  // ACTUALIZAR CONTRASEÑA INICIAL DEL ADMINISTRADOR
+  // SOLO UNA VEZ
+  // =====================================================
+
+  private async actualizarContrasenaInicialAdministrador(): Promise<void> {
+
+    if (!this.conexion) {
+      throw new Error('No existe una conexión SQLite activa.');
+    }
+
+    const resultado = await this.conexion.query(`
+      SELECT
+        id,
+        usuario,
+        password_hash,
+        salt
+      FROM usuarios
+      WHERE usuario = 'admin' COLLATE NOCASE
+      LIMIT 1
+    `);
+
+    const administrador = resultado.values?.[0];
+
+    // Si todavía no existe el administrador, no hacer nada.
+    if (!administrador) {
+      return;
+    }
+
+    // Contraseña inicial y nueva contraseña.
+    const contrasenaInicial = 'Iglesia2026!';
+    const nuevaContrasena = 'iglesia2026';
+
+    // Comprobar si conserva la contraseña inicial.
+    const hashInicial = await this.generarHashMovil(
+      contrasenaInicial,
+      String(administrador.salt)
+    );
+
+    const hashGuardado = String(
+      administrador.password_hash
+    ).toLowerCase();
+
+    const conservaContrasenaInicial =
+      this.compararHashes(hashGuardado, hashInicial);
+
+    // Si ya tiene otra contraseña, no modificarla.
+    if (!conservaContrasenaInicial) {
+      return;
+    }
+
+    // Generar un nuevo salt aleatorio.
+    const saltAleatorio = crypto.getRandomValues(
+      new Uint8Array(16)
+    );
+
+    const nuevoSalt = this.bytesAHex(saltAleatorio);
+
+    // Generar el nuevo hash.
+    const nuevoHash = await this.generarHashMovil(
+      nuevaContrasena,
+      nuevoSalt
+    );
+
+    // Actualizar únicamente la contraseña del administrador.
+    await this.conexion.run(
+      `
+        UPDATE usuarios
+        SET password_hash = ?,
+            salt = ?
+        WHERE id = ?
+      `,
+      [
+        nuevoHash,
+        nuevoSalt,
+        administrador.id
+      ]
+    );
+
+    console.log(
+      'Contraseña inicial del administrador actualizada en iOS.'
+    );
+  }
+
 
 // =====================================================
 // AUTENTICACIÓN COMPATIBLE CON WINDOWS

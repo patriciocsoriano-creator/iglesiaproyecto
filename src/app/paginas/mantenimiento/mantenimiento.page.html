@@ -321,7 +321,133 @@
 
 
 <!-- RESPALDO Y RESTAURACIÓN -->
-<section class="seccion" *ngIf="sqlite.esDispositivoMovil()">
+
+<!-- =====================================================
+     RESPALDO Y RESTAURACIÓN PARA WINDOWS
+===================================================== -->
+
+<section class="seccion" *ngIf="!esMovil">
+
+  <div class="seccion-titulo">
+    <div class="seccion-icono">
+      <ion-icon name="cloud-download-outline"></ion-icon>
+    </div>
+
+    <div>
+      <h2>Respaldo y restauración</h2>
+      <p>
+        Guarda una copia de seguridad de toda la información parroquial
+        o recupera los datos desde un respaldo anterior.
+      </p>
+    </div>
+  </div>
+
+  <div class="firma-contenedor">
+
+    <div class="firma-informacion">
+      <div class="firma-icono">
+        <ion-icon name="download-outline"></ion-icon>
+      </div>
+
+      <div>
+        <h3>Exportar respaldo completo</h3>
+        <p>
+          Genera un archivo JSON con los usuarios, la configuración
+          parroquial, los bautizos, las comuniones, las confirmaciones
+          y los matrimonios.
+        </p>
+      </div>
+    </div>
+
+    <ion-button
+      expand="block"
+      class="boton-respaldo"
+      [disabled]="respaldando || importando || guardando"
+      (click)="exportarRespaldoWindows()">
+
+      <ion-spinner
+        *ngIf="respaldando"
+        name="crescent">
+      </ion-spinner>
+
+      <ion-icon
+        *ngIf="!respaldando"
+        slot="start"
+        name="download-outline">
+      </ion-icon>
+
+      {{ respaldando ? 'Generando respaldo...' : 'Exportar respaldo' }}
+
+    </ion-button>
+
+    <small>
+      Elige dónde guardar el archivo JSON. Se recomienda conservarlo
+      en una memoria USB o en una ubicación segura.
+    </small>
+
+  </div>
+
+  <div class="firma-contenedor">
+
+    <div class="firma-informacion">
+      <div class="firma-icono">
+        <ion-icon name="cloud-upload-outline"></ion-icon>
+      </div>
+
+      <div>
+        <h3>Importar respaldo completo</h3>
+        <p>
+          Recupera toda la información de un respaldo generado
+          anteriormente por la aplicación IGLESIA.
+        </p>
+      </div>
+    </div>
+
+    <ion-button
+      expand="block"
+      color="warning"
+      class="boton-respaldo"
+      [disabled]="importando || respaldando || guardando"
+      (click)="confirmarImportacionWindows()">
+
+      <ion-spinner
+        *ngIf="importando"
+        name="crescent">
+      </ion-spinner>
+
+      <ion-icon
+        *ngIf="!importando"
+        slot="start"
+        name="cloud-upload-outline">
+      </ion-icon>
+
+      {{ importando ? 'Restaurando información...' : 'Importar respaldo' }}
+
+    </ion-button>
+
+    <small>
+      Atención: la importación reemplazará toda la información
+      existente en esta instalación.
+    </small>
+
+    <div class="indicador-carga" *ngIf="importando">
+      <ion-spinner name="crescent"></ion-spinner>
+      <span>
+        Restaurando información. No cierres la aplicación.
+      </span>
+    </div>
+
+  </div>
+
+</section>
+
+
+<!-- =====================================================
+     IMPORTAR RESPALDO DE WINDOWS EN IPHONE
+     SE CONSERVA EL FUNCIONAMIENTO ACTUAL
+===================================================== -->
+
+<section class="seccion" *ngIf="esMovil">
 
   <div class="seccion-titulo">
     <div class="seccion-icono">
@@ -370,12 +496,15 @@
 
     <div class="indicador-carga" *ngIf="importando">
       <ion-spinner name="crescent"></ion-spinner>
-      <span>Verificando e importando información. No cierres la aplicación.</span>
+      <span>
+        Verificando e importando información. No cierres la aplicación.
+      </span>
     </div>
 
   </div>
 
 </section>
+
 
 
     <!-- NOTA INFORMATIVA -->

@@ -40,7 +40,8 @@ const {
   obtenerMatrimonio,
   actualizarMatrimonio,
 
-  exportarRespaldoCompleto
+  exportarRespaldoCompleto,
+  importarRespaldoCompleto
 
 } = require('./database/database.cjs');
 
@@ -197,6 +198,119 @@ ipcMain.handle(
 
   }
 );
+
+
+ // =====================================================
+// IMPORTAR RESPALDO COMPLETO EN WINDOWS
+// =====================================================
+
+ipcMain.handle(
+  'respaldo:importar',
+  async (event) => {
+
+    try {
+
+      const ventanaPadre =
+        BrowserWindow.fromWebContents(event.sender);
+
+      const opciones = {
+        title: 'Seleccionar respaldo de la parroquia',
+        buttonLabel: 'Seleccionar respaldo',
+        properties: ['openFile'],
+        filters: [
+          {
+            name: 'Respaldo de Iglesia',
+            extensions: ['json']
+          }
+        ]
+      };
+
+      const resultado = ventanaPadre &&
+        !ventanaPadre.isDestroyed()
+        ? await dialog.showOpenDialog(ventanaPadre, opciones)
+        : await dialog.showOpenDialog(opciones);
+
+      if (
+        resultado.canceled ||
+        !resultado.filePaths ||
+        !resultado.filePaths[0]
+      ) {
+
+        return {
+          success: false,
+          canceled: true,
+          message: 'Importación cancelada.'
+        };
+
+      }
+
+      const rutaArchivo = resultado.filePaths[0];
+
+      // Evitar archivos excesivamente grandes.
+      const informacion = await fs.stat(rutaArchivo);
+
+      if (
+        !informacion.isFile() ||
+        informacion.size > 100 * 1024 * 1024
+      ) {
+        throw new Error(
+          'El archivo seleccionado no es válido o supera el límite de 100 MB.'
+        );
+      }
+
+      // Leer el archivo seleccionado.
+      const contenido = await fs.readFile(
+        rutaArchivo,
+        'utf8'
+      );
+
+      let respaldo;
+
+      try {
+        respaldo = JSON.parse(contenido);
+      } catch (_) {
+        throw new Error(
+          'El archivo seleccionado no contiene un JSON válido.'
+        );
+      }
+
+      // Restaurar toda la información mediante SQLite.
+      const resultadoImportacion =
+        importarRespaldoCompleto(respaldo);
+
+      console.log(
+        '[RESPALDO] Importación completa:',
+        resultadoImportacion.cantidades
+      );
+
+      return {
+        success: true,
+        canceled: false,
+        cantidades: resultadoImportacion.cantidades,
+        message:
+          'El respaldo parroquial se restauró correctamente.'
+      };
+
+    } catch (error) {
+
+      console.error(
+        '[RESPALDO] Error al importar:',
+        error
+      );
+
+      return {
+        success: false,
+        canceled: false,
+        message:
+          error.message ||
+          'No se pudo importar el respaldo.'
+      };
+
+    }
+
+  }
+);
+
 
 // =====================================================
 // CONFIGURACIÓN DE DOCUMENTOS TEMPORALES

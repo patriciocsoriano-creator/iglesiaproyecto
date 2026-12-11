@@ -1,5 +1,13 @@
-import { Component, OnInit, NgZone, ChangeDetectorRef } from '@angular/core';
+
+import {
+  Component,
+  OnInit,
+  NgZone,
+  ChangeDetectorRef
+} from '@angular/core';
+
 import { Router } from '@angular/router';
+import { AlertController } from '@ionic/angular';
 import { IglesiaSqliteService } from '../../servicios/iglesia-sqlite';
 
 type TipoImagen = 'firma' | 'diocesis' | 'parroquia' | 'sello';
@@ -15,6 +23,7 @@ export class MantenimientoPage implements OnInit {
   cargando = false;
   guardando = false;
   importando = false;
+  respaldando = false;
   mensaje = '';
 
   firmaPreview = '';
@@ -44,7 +53,8 @@ export class MantenimientoPage implements OnInit {
     private ngZone: NgZone,
     private cdr: ChangeDetectorRef,
     private router: Router,
-    private sqlite: IglesiaSqliteService
+    private sqlite: IglesiaSqliteService,
+    private alertController: AlertController
   ) {}
 
   ngOnInit(): void {
@@ -252,7 +262,192 @@ export class MantenimientoPage implements OnInit {
   }
 
   // =====================================================
+  // EXPORTAR RESPALDO COMPLETO EN WINDOWS
+  // =====================================================
+
+  async exportarRespaldoWindows(): Promise<void> {
+
+    if (this.esMovil || this.respaldando || this.importando || this.guardando) {
+      return;
+    }
+
+    this.mensaje = '';
+    this.respaldando = true;
+    this.cdr.detectChanges();
+
+    try {
+
+      const api = (window as any).iglesia;
+
+      if (!api?.respaldo?.exportar) {
+        throw new Error(
+          'La función de exportación no está disponible.'
+        );
+      }
+
+      const resultado = await api.respaldo.exportar();
+
+      if (resultado?.canceled) {
+        this.mensaje = 'Exportación cancelada.';
+        return;
+      }
+
+      if (!resultado?.success) {
+        throw new Error(
+          resultado?.message || 'No se pudo exportar el respaldo.'
+        );
+      }
+
+      const cantidades = resultado.cantidades || {};
+
+      const total =
+        Number(cantidades.usuarios || 0) +
+        Number(cantidades.configuracion || 0) +
+        Number(cantidades.bautizos || 0) +
+        Number(cantidades.comuniones || 0) +
+        Number(cantidades.confirmaciones || 0) +
+        Number(cantidades.matrimonios || 0);
+
+      this.mensaje =
+        `Respaldo exportado correctamente. Se guardaron ${total} registros.`;
+
+      console.log(
+        '[WINDOWS] Respaldo exportado:',
+        cantidades
+      );
+
+    } catch (error: any) {
+
+      console.error('[WINDOWS] Error al exportar respaldo:', error);
+
+      this.mensaje =
+        error?.message || 'Ocurrió un error al exportar el respaldo.';
+
+    } finally {
+
+      this.respaldando = false;
+      this.cdr.detectChanges();
+
+    }
+  }
+
+  // =====================================================
+  // CONFIRMAR IMPORTACIÓN COMPLETA EN WINDOWS
+  // =====================================================
+
+  async confirmarImportacionWindows(): Promise<void> {
+
+    if (this.esMovil || this.importando || this.respaldando || this.guardando) {
+      return;
+    }
+
+    const alerta = await this.alertController.create({
+
+      header: 'Reemplazar información de la aplicación',
+
+      message:
+        'Esta operación reemplazará toda la información actual de esta instalación por los datos del respaldo seleccionado. ' +
+        'Se sustituirán usuarios, configuración parroquial, bautizos, comuniones, confirmaciones y matrimonios. ' +
+        'Esta acción no se puede deshacer desde la aplicación. ¿Deseas continuar?',
+
+      backdropDismiss: false,
+
+      buttons: [
+        {
+          text: 'Cancelar',
+          role: 'cancel'
+        },
+        {
+          text: 'Continuar',
+          role: 'destructive',
+          handler: () => {
+            this.importarRespaldoWindows();
+          }
+        }
+      ]
+
+    });
+
+    await alerta.present();
+  }
+
+  // =====================================================
+  // IMPORTAR RESPALDO COMPLETO EN WINDOWS
+  // =====================================================
+
+  async importarRespaldoWindows(): Promise<void> {
+
+    if (this.esMovil || this.importando || this.respaldando || this.guardando) {
+      return;
+    }
+
+    this.mensaje = '';
+    this.importando = true;
+    this.mensaje = 'Selecciona el archivo JSON del respaldo...';
+    this.cdr.detectChanges();
+
+    try {
+
+      const api = (window as any).iglesia;
+
+      if (!api?.respaldo?.importar) {
+        throw new Error(
+          'La función de importación no está disponible. Comprueba la conexión de Electron.'
+        );
+      }
+
+      const resultado = await api.respaldo.importar();
+
+      if (resultado?.canceled) {
+        this.mensaje = 'Importación cancelada.';
+        return;
+      }
+
+      if (!resultado?.success) {
+        throw new Error(
+          resultado?.message || 'No se pudo importar el respaldo.'
+        );
+      }
+
+      // Actualizar la configuración visible con los datos restaurados.
+      await this.cargarConfiguracion();
+
+      const cantidades = resultado.cantidades || {};
+
+      const total =
+        Number(cantidades.usuarios || 0) +
+        Number(cantidades.configuracion || 0) +
+        Number(cantidades.bautizos || 0) +
+        Number(cantidades.comuniones || 0) +
+        Number(cantidades.confirmaciones || 0) +
+        Number(cantidades.matrimonios || 0);
+
+      this.mensaje =
+        `Respaldo restaurado correctamente. Se recuperaron ${total} registros.`;
+
+      console.log(
+        '[WINDOWS] Respaldo importado correctamente:',
+        cantidades
+      );
+
+    } catch (error: any) {
+
+      console.error('[WINDOWS] Error al importar respaldo:', error);
+
+      this.mensaje =
+        error?.message || 'Ocurrió un error al importar el respaldo.';
+
+    } finally {
+
+      this.importando = false;
+      this.cdr.detectChanges();
+
+    }
+  }
+
+  // =====================================================
   // IMPORTAR RESPALDO DE WINDOWS EN IPHONE
+  // ESTA FUNCIÓN SE CONSERVA SIN CAMBIOS
   // =====================================================
 
   async importarRespaldo(event: Event): Promise<void> {
@@ -339,7 +534,7 @@ export class MantenimientoPage implements OnInit {
 
   async guardarConfiguracion(): Promise<void> {
 
-    if (this.guardando || this.importando) {
+    if (this.guardando || this.importando || this.respaldando) {
       return;
     }
 

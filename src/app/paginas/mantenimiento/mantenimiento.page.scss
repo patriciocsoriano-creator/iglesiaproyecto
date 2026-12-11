@@ -523,3 +523,28 @@ ion-content {
     align-items: flex-start;
   }
 }
+
+
+/* =====================================================
+   BOTONES DE RESPALDO Y RESTAURACIÓN
+===================================================== */
+
+.boton-respaldo {
+  width: 100%;
+  min-height: 46px;
+  margin: 12px 0 5px;
+  --border-radius: 9px;
+  font-size: 13px;
+  font-weight: 650;
+  text-transform: none;
+}
+
+.firma-contenedor .boton-respaldo[color="warning"] {
+  --background: #a86d19;
+  --background-hover: #8d5915;
+  --color: #ffffff;
+}
+
+.firma-contenedor .boton-respaldo[color="warning"]:disabled {
+  opacity: 0.6;
+}

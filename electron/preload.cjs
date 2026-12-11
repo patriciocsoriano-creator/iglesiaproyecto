@@ -40,7 +40,10 @@ contextBridge.exposeInMainWorld('iglesia', {
   respaldo: {
 
     exportar: () =>
-      ipcRenderer.invoke('respaldo:exportar')
+      ipcRenderer.invoke('respaldo:exportar'),
+
+    importar: () =>
+      ipcRenderer.invoke('respaldo:importar')
 
   },
 

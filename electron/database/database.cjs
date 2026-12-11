@@ -428,19 +428,91 @@ function initializeDatabase() {
 // CREAR ADMINISTRADOR INICIAL
 // =====================================================
 
+
+// =====================================================
+// CREAR ADMINISTRADOR INICIAL
+// Y ACTUALIZAR CONTRASEÑA INICIAL UNA SOLA VEZ
+// =====================================================
+
 function crearAdministradorInicial() {
 
-  const cantidad = db
-    .prepare('SELECT COUNT(*) AS total FROM usuarios')
-    .get();
+  const usuario = 'admin';
+  const contrasenaInicial = 'Iglesia2026!';
+  const nuevaContrasena = 'iglesia2026';
+
+  // Buscar administrador existente
+  const administrador = db.prepare(`
+    SELECT id, password_hash, salt
+    FROM usuarios
+    WHERE usuario = ? COLLATE NOCASE
+  `).get(usuario);
+
+  // Si ya existe, comprobar si conserva la contraseña inicial
+  if (administrador) {
+
+    const hashInicial = hashPassword(
+      contrasenaInicial,
+      administrador.salt
+    );
+
+    const hashGuardado = Buffer.from(
+      administrador.password_hash,
+      'hex'
+    );
+
+    const hashInicialBuffer = Buffer.from(
+      hashInicial,
+      'hex'
+    );
+
+    const conservaContrasenaInicial =
+      hashGuardado.length === hashInicialBuffer.length &&
+      crypto.timingSafeEqual(
+        hashGuardado,
+        hashInicialBuffer
+      );
+
+    // Actualizar únicamente si todavía tiene la contraseña inicial
+    if (conservaContrasenaInicial) {
+
+      const nuevoSalt = crypto.randomBytes(16).toString('hex');
+
+      const nuevoHash = hashPassword(
+        nuevaContrasena,
+        nuevoSalt
+      );
+
+      db.prepare(`
+        UPDATE usuarios
+        SET password_hash = ?,
+            salt = ?
+        WHERE id = ?
+      `).run(
+        nuevoHash,
+        nuevoSalt,
+        administrador.id
+      );
+
+      console.log('Contraseña inicial del administrador actualizada.');
+    }
+
+    return;
+  }
+
+  // Si la tabla está vacía, crear el administrador
+  const cantidad = db.prepare(`
+    SELECT COUNT(*) AS total
+    FROM usuarios
+  `).get();
 
   if (cantidad.total === 0) {
 
-    const usuario = 'admin';
-    const contrasena = 'Iglesia2026!';
-
     const salt = crypto.randomBytes(16).toString('hex');
-    const passwordHash = hashPassword(contrasena, salt);
+
+    const passwordHash = hashPassword(
+      nuevaContrasena,
+      salt
+    );
 
     db.prepare(`
       INSERT INTO usuarios (
@@ -462,6 +534,7 @@ function crearAdministradorInicial() {
     console.log('Administrador inicial creado.');
   }
 }
+
 
 // =====================================================
 // AUTENTICAR USUARIO
@@ -2288,6 +2361,148 @@ function exportarRespaldoCompleto() {
 }
 
 
+
+function importarRespaldoCompleto(respaldo) {
+  if (!db) {
+    throw new Error('La base de datos no está inicializada.');
+  }
+
+  const tablasPermitidas = [
+    'usuarios',
+    'configuracion_parroquial',
+    'bautizos',
+    'comuniones',
+    'confirmaciones',
+    'matrimonios'
+  ];
+
+  if (
+    !respaldo ||
+    typeof respaldo !== 'object' ||
+    respaldo.formato !== 'IGLESIA_RESPALDO' ||
+    respaldo.version !== 1 ||
+    !respaldo.tablas ||
+    typeof respaldo.tablas !== 'object'
+  ) {
+    throw new Error('El archivo seleccionado no es un respaldo válido de IGLESIA.');
+  }
+
+  // Comprobar que existan todas las tablas y que contengan arreglos.
+  for (const nombreTabla of tablasPermitidas) {
+    if (!Array.isArray(respaldo.tablas[nombreTabla])) {
+      throw new Error(`El respaldo no contiene correctamente la tabla ${nombreTabla}.`);
+    }
+  }
+
+  // Validar integridad del respaldo mediante SHA-256.
+  const contenidoVerificable = {
+    formato: respaldo.formato,
+    version: respaldo.version,
+    generadoEn: respaldo.generadoEn,
+    tablas: respaldo.tablas
+  };
+
+  const checksumCalculado = crypto
+    .createHash('sha256')
+    .update(JSON.stringify(contenidoVerificable), 'utf8')
+    .digest('hex');
+
+  if (
+    typeof respaldo.checksum !== 'string' ||
+    !/^[a-f0-9]{64}$/i.test(respaldo.checksum)
+  ) {
+    throw new Error('El respaldo no contiene una firma de integridad válida.');
+  }
+
+  const checksumOriginal = Buffer.from(respaldo.checksum, 'hex');
+  const checksumNuevo = Buffer.from(checksumCalculado, 'hex');
+
+  if (
+    checksumOriginal.length !== checksumNuevo.length ||
+    !crypto.timingSafeEqual(checksumOriginal, checksumNuevo)
+  ) {
+    throw new Error(
+      'El respaldo está dañado o fue modificado. No se importó ningún dato.'
+    );
+  }
+
+  // Restauración completa en una única transacción.
+  const restaurar = db.transaction(() => {
+
+    // Eliminar los datos actuales.
+    for (const nombreTabla of [...tablasPermitidas].reverse()) {
+      db.prepare(`DELETE FROM "${nombreTabla}"`).run();
+    }
+
+    // Recuperar los datos de cada tabla.
+    for (const nombreTabla of tablasPermitidas) {
+      const registros = respaldo.tablas[nombreTabla];
+
+      if (registros.length === 0) {
+        continue;
+      }
+
+      const columnasDestino = db
+        .prepare(`PRAGMA table_info("${nombreTabla}")`)
+        .all()
+        .map(columna => columna.name);
+
+      for (const registro of registros) {
+        if (
+          !registro ||
+          typeof registro !== 'object' ||
+          Array.isArray(registro)
+        ) {
+          throw new Error(
+            `Se encontró un registro inválido en la tabla ${nombreTabla}.`
+          );
+        }
+
+        // Solo insertar columnas que existan en la versión instalada.
+        const columnas = Object.keys(registro).filter(columna =>
+          columnasDestino.includes(columna)
+        );
+
+        if (columnas.length === 0) {
+          throw new Error(
+            `No se encontraron columnas compatibles en la tabla ${nombreTabla}.`
+          );
+        }
+
+        const nombresColumnas = columnas
+          .map(columna => `"${columna}"`)
+          .join(', ');
+
+        const marcadores = columnas.map(() => '?').join(', ');
+
+        const valores = columnas.map(columna => registro[columna]);
+
+        const sql = `
+          INSERT INTO "${nombreTabla}" (${nombresColumnas})
+          VALUES (${marcadores})
+        `;
+
+        db.prepare(sql).run(...valores);
+      }
+    }
+  });
+
+  restaurar();
+
+  return {
+    success: true,
+    cantidades: {
+      usuarios: respaldo.tablas.usuarios.length,
+      configuracion: respaldo.tablas.configuracion_parroquial.length,
+      bautizos: respaldo.tablas.bautizos.length,
+      comuniones: respaldo.tablas.comuniones.length,
+      confirmaciones: respaldo.tablas.confirmaciones.length,
+      matrimonios: respaldo.tablas.matrimonios.length
+    }
+  };
+}
+
+
 // =====================================================
 // EXPORTAR FUNCIONES
 // =====================================================
@@ -2321,5 +2536,6 @@ module.exports = {
   actualizarMatrimonio,
 
   // Respaldo completo
-  exportarRespaldoCompleto
+  exportarRespaldoCompleto,
+  importarRespaldoCompleto
 };
