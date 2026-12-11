@@ -3,18 +3,22 @@
   "version": "0.0.1",
   "author": "Ionic Framework",
   "homepage": "https://ionicframework.com/",
+  "description": "IGLESIA - Administración Parroquial",
+  "private": true,
+  "main": "electron/main.cjs",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
     "build": "ng build",
+    "build:desktop": "ng build --base-href ./",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "lint": "ng lint",
     "postinstall": "node scripts/rebuild-electron.js",
     "electron": "electron .",
-    "desktop": "ng build --base-href ./ && electron ."
+    "desktop": "npm run build:desktop && electron .",
+    "electron:build": "npm run build:desktop && electron-builder --win nsis"
   },
-  "private": true,
   "dependencies": {
     "@angular/common": "22.2.4",
     "@angular/compiler": "22.2.4",
@@ -55,6 +59,35 @@
     "typescript-eslint": "^8.61.0",
     "vitest": "^5.1.0"
   },
-  "description": "An Ionic project",
-  "main": "electron/main.cjs"
+  "build": {
+    "appId": "com.iglesia.administracionparroquial",
+    "productName": "IGLESIA",
+    "directories": {
+      "output": "release"
+    },
+    "asar": true,
+    "asarUnpack": [
+      "**/*.node"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "IGLESIA-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "IGLESIA"
+    }
+  }
 }
