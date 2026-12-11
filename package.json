@@ -12,7 +12,7 @@
     "lint": "ng lint",
     "postinstall": "node scripts/rebuild-electron.js",
     "electron": "electron .",
-    "desktop": "npm run build && electron ."
+    "desktop": "ng build --base-href ./ && electron ."
   },
   "private": true,
   "dependencies": {
